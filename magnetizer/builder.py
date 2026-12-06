@@ -301,7 +301,8 @@ def _warn_if_heading_too_deep(post):
 def _make_related_resolver(posts_cache, special_page_posts_by_name, values):
     """Returns resolve(post) -> (related Post objects, warnings) for a post's
     `related` front matter. Numeric ids look up posts, names look up special
-    pages; missing ids, drafts and self-references are skipped with a warning.
+    pages; missing ids and drafts are skipped with a warning; a self-reference
+    resolves to the post itself (rendered unlinked).
 
     Each target is returned as a copy with its body's shortcodes expanded, so
     an untitled target's excerpt-based link text never shows a literal
@@ -311,9 +312,8 @@ def _make_related_resolver(posts_cache, special_page_posts_by_name, values):
         resolved, ws = [], []
         for ref in post.related:
             if ref == post.id:
-                ws.append("Related posts: lists itself, skipped")
-                continue
-            if isinstance(ref, int):
+                target = post
+            elif isinstance(ref, int):
                 target = posts_cache.get(ref)
                 if target is None:
                     ws.append(f"Related posts: post {ref} not found, skipped")

@@ -101,10 +101,14 @@ def _render_comments_section(comments):
     return '\n'.join(parts)
 
 
-def _render_related_section(related_posts):
+def _render_related_section(post, related_posts):
     parts = ['<section class="related">', '<h2>Related posts</h2>', '<ul>']
     for related in related_posts:
-        parts.append(f'<li><a href="{related.url}">{_escape(post_display_text(related))}</a></li>')
+        text = _escape(post_display_text(related))
+        if related.id == post.id:
+            parts.append(f'<li aria-current="page">{text}</li>')
+        else:
+            parts.append(f'<li><a href="{related.url}">{text}</a></li>')
     parts.extend(['</ul>', '</section>'])
     return '\n'.join(parts)
 
@@ -224,7 +228,7 @@ def render_article(post, on_index_page, categories=None, ai_disclosure_html=None
         parts.append(_render_comments_section(post.comments))
 
     if not on_index_page and related_posts:
-        parts.append(_render_related_section(related_posts))
+        parts.append(_render_related_section(post, related_posts))
 
     parts.append('</article>')
     return '\n'.join(parts)

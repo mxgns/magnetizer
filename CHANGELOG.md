@@ -5,6 +5,10 @@
 
 ## Released changes
 
+### 06/12/26
+
+- Related posts: a post listing itself is shown unlinked instead of skipped
+
 ### 22/11/26
 
 - Blog build warnings and errors posted as Slack thread replies

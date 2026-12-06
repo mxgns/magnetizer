@@ -1042,6 +1042,7 @@ On the page's own individual page, the related posts are rendered inside the `<a
 
 - The link text is the target's display text — the same title → `name` → excerpt → generated-label chain as its heading (see [Heading and meta title text](#heading-and-meta-title-text)), with any `{{ shortcode }}` values in the target's body expanded first, HTML-escaped.
 - The section is never rendered on index or category pages.
+- An entry that is the page's own id is rendered in its listed position as plain text, not a link: `<li aria-current="page">Post title</li>`. This lets a series of posts share one identical `related` list, each showing where it sits in the series. No warning.
 - The whole `<section>` is omitted when `related` is absent, empty, or none of its entries resolve.
 
 #### Invalid entries
@@ -1051,7 +1052,6 @@ Each of the following is skipped with a build warning on the listing page, rathe
 - `Related posts: post {id} not found, skipped` — no `{id}.md` in `content/`
 - `Related posts: post {id} is a draft, skipped` — the target has `draft: true` (see [Draft posts](#draft-posts))
 - `Related posts: page '{name}' not found, skipped` — not a configured special page with a `content/` file
-- `Related posts: lists itself, skipped` — the entry is the page's own id
 
 #### Rebuilding
 

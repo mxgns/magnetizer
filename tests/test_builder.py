@@ -4323,11 +4323,31 @@ class TestRelatedPosts:
         assert 'href="2.html"' not in (p / "dist" / "1.html").read_text()
         assert any(f == "1.html" and "2" in msg and "draft" in msg.lower() for f, msg in warnings)
 
-    def test_self_reference_warns_and_is_skipped(self, tmp_path):
+    def test_self_reference_listed_without_link(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _titled("One", _related_fm(2, 1)), 2: _titled("Two")})
+        build(p)
+        html = (p / "dist" / "1.html").read_text()
+        assert '<li aria-current="page">One</li>' in html
+        assert 'href="1.html">One' not in html
+        assert html.index('href="2.html">Two') < html.index('<li aria-current="page">One</li>')
+
+    def test_self_reference_alone_still_renders_section(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _titled("One", _related_fm(1))})
+        build(p)
+        assert '<li aria-current="page">One</li>' in (p / "dist" / "1.html").read_text()
+
+    def test_self_reference_does_not_warn(self, tmp_path):
         p = make_project(tmp_path, posts={1: _titled("One", _related_fm(1))})
         warnings = build(p)["warnings"]
-        assert 'class="related"' not in (p / "dist" / "1.html").read_text()
-        assert any(f == "1.html" and "itself" in msg for f, msg in warnings)
+        assert not any("related" in msg.lower() for f, msg in warnings)
+
+    def test_special_page_self_reference_listed_without_link(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _titled("One")}, config=_ABOUT_CONFIG)
+        (p / "content" / "about.md").write_text(_titled("About", _related_fm(1, "about")))
+        build(p)
+        html = (p / "dist" / "about.html").read_text()
+        assert '<li aria-current="page">About</li>' in html
+        assert 'href="about.html">About' not in html
 
     def test_valid_items_kept_when_others_skipped(self, tmp_path):
         p = make_project(tmp_path, posts={1: _titled("One", _related_fm(99, 2)), 2: _titled("Two")})
