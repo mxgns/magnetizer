@@ -46,6 +46,7 @@ from magnetizer.render import (
     render_search_page_content,
     render_template,
 )
+from magnetizer.export import export_filename, render_export
 from magnetizer.feed import render_feed
 from magnetizer.linkcheck import check_internal_links
 from magnetizer.posts_index import render_posts_index
@@ -998,7 +999,30 @@ def _write_posts_index(published_posts_sorted_desc, config, special_page_posts_b
     log(("UPDATED", "posts.json"))
 
 
-def build(cwd, flush=False, resources=False, refresh=False, on_progress=None):
+def _write_export(export_dir, posts, special_page_posts, not_found_post, config, values, build_date):
+    """Writes export/full-contents-<date>.xml (every post, drafts included,
+    plus every special/404 page with shortcodes expanded) and returns its path.
+    The export dir carries its own `*` .gitignore so it's never committed.
+    Expects unrendered posts/pages -- see the snapshot taken in build()."""
+    pages = list(special_page_posts)
+    if not_found_post is not None:
+        pages.append(_replace(not_found_post, url=config["404-page-output-filename"]))
+    pages = [
+        _replace(page, body_html=expand_shortcodes(page.body_html, values, f"{page.id}.md", None)[0])
+        for page in pages
+    ]
+    posts = [
+        _replace(post, body_html=expand_shortcodes(post.body_html, values, f"{post.id}.md", None)[0])
+        for post in posts
+    ]
+    export_dir.mkdir(exist_ok=True)
+    (export_dir / ".gitignore").write_text("*\n")
+    path = export_dir / export_filename(build_date)
+    path.write_text(render_export(posts, pages, config, build_date), encoding="utf-8")
+    return path
+
+
+def build(cwd, flush=False, resources=False, refresh=False, on_progress=None, export=False):
     cwd = Path(cwd)
     content_dir = cwd / "content"
     dist_dir = cwd / "dist"
@@ -1042,6 +1066,11 @@ def build(cwd, flush=False, resources=False, refresh=False, on_progress=None):
     build_datetime = _datetime.now()
     build_date = build_datetime.date()
     values = _compute_dynamic_values(published_posts_sorted_desc, special_page_posts, build_date, build_datetime, warnings)
+
+    # Rendering expands shortcodes in place on the cached posts, so the export
+    # works from copies taken before that -- otherwise a post rebuilt this run
+    # would be expanded twice and one that wasn't only once.
+    export_posts = [_replace(p) for p in buildable_posts_sorted_desc] if export else []
 
     pages_dynamic_updates = {}
     deleted_page_filenames = set()
@@ -1133,4 +1162,10 @@ def build(cwd, flush=False, resources=False, refresh=False, on_progress=None):
         final_pages.pop(page_filename, None)
     save_manifest(content_dir, manifest_path, resources_dir=resources_dir, pages=final_pages, prev_manifest=manifest)
 
-    return {"created": created, "updated": updated, "deleted": deleted, "log": log, "warnings": warnings}
+    result = {"created": created, "updated": updated, "deleted": deleted, "log": log, "warnings": warnings}
+    if export:
+        result["export"] = _write_export(
+            cwd / "export", export_posts, special_page_posts, not_found_post,
+            config, values, build_date,
+        )
+    return result

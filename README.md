@@ -24,6 +24,7 @@ dist/          Generated output (publish this to the web)
 config.yaml    Site configuration
 metadata.yaml  Per-page title/description overrides (optional) — see Page metadata overrides
 manifest.json  Build state (created automatically)
+export/        Full-contents XML exports from build.py --export (git-ignored)
 ```
 
 `dist/` should be a cloned GitHub Pages repository. Magnetizer assumes this is already set up.
@@ -334,6 +335,7 @@ Run `build.py` from your project directory.
 | `build.py --flush` | Delete all output and rebuild everything from scratch |
 | `build.py --resources` | Force-replace all of `dist/resources/` with the current `resources/` |
 | `build.py --refresh` | Re-render every page from the current generator/template code, reusing already-built images |
+| `build.py --export` | Build, then also write a full-contents XML export of every post and special page to `export/` |
 | `build.py --verbose` | Build and print a detailed post log plus summarised pages/resources sections |
 
 Resource file changes (CSS, JS) are picked up automatically on the next build — no flag needed. A generator or template code change is different: it isn't tracked as a content change at all, so a plain build won't notice it and will report "No changes." Use `--refresh` to re-render every post, special page, and generated page against the current code — any post genuinely changed since the last build is still fully reprocessed as usual, but everything else reuses its existing images rather than reprocessing them, which is much cheaper than `--flush`'s full rebuild. A `.` is printed for each file generated so you can see progress — in normal mode the dots are erased when the build finishes; in `--verbose` mode they remain. Warnings (missing alt text, missing category, a broken internal link, etc.) are always shown inline next to the affected post, with the whole row coloured yellow in a terminal for visibility, e.g. `037   37.html   ⚠ Missing alt text`. Fatal errors are prefixed with a red `ERROR` label.
@@ -345,6 +347,8 @@ Every build also generates `dist/sitemap.xml` (all published posts and special p
 Every build also generates `dist/posts.json` — an id-keyed lookup of every page's title, category, and date, for an external consumer like the Magnalytics analytics UI to resolve a raw `page_id` (see `MAGNETIZER_PAGE_ID`) into something readable. Unlike the sitemap, it includes `noindex` pages and the 404 page, since it's for identifying traffic, not search indexing — but it excludes drafts, which aren't meant to be found or shared at all.
 
 Every build also generates `dist/feed.xml`, an Atom feed of the `feed_max_posts` most recent dated posts. Each entry's content is cut at its `<!-- more -->` marker, the same as on index pages, with a "Read more" link to the full post; entries with no marker show the full post. `<script>` tags are stripped from feed content either way.
+
+`build.py --export` builds as normal, then also writes `export/full-contents-YYYY-MM-DD.xml` (today's date): the full contents of every post (drafts included, flagged `draft="true"`) and every special/404 page, not just the excerpt. Each `<post>` (attributes `id`, `url`, `date`, `updated`, `type`, `category`) and `<page>` (`name`, `url`, `date`, `updated`) holds its `<title>`, `<name>`, `<images>` (resized image URL + alt text) and full `<content>` HTML with dynamic values expanded; unset fields are omitted. The export is written on every `--export` run, even when nothing else changed, and isn't listed in the build log. `export/` gets its own `.gitignore` (`*`), so it's never committed.
 
 Every build re-runs Pagefind indexing over the whole of `dist/` afterwards — see [Search page](#search-page).
 

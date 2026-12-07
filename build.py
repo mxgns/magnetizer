@@ -226,7 +226,10 @@ def main():
             "                       ./resources\n"
             "  build.py --refresh   Re-render every page from the current templates/code,\n"
             "                       reusing existing images except for any post that\n"
-            "                       content-change detection finds genuinely changed"
+            "                       content-change detection finds genuinely changed\n"
+            "  build.py --export   Build as normal, then also write the full contents of\n"
+            "                       every post and special page to\n"
+            "                       ./export/full-contents-YYYY-MM-DD.xml"
         ),
     )
     parser.add_argument(
@@ -252,6 +255,13 @@ def main():
             "already in ./dist instead of reprocessing them. Use while iterating on generator "
             "or template code, instead of --flush's much slower full rebuild."
         ),
+    )
+    parser.add_argument(
+        "--export",
+        action="store_true",
+        help="Also write an XML export with the full contents of every post (drafts "
+        "included) and special page to ./export/full-contents-YYYY-MM-DD.xml. "
+        "./export is git-ignored.",
     )
     parser.add_argument(
         "--verbose",
@@ -299,6 +309,7 @@ def main():
             resources=args.resources,
             refresh=args.refresh,
             on_progress=_on_progress,
+            export=args.export,
         )
     except Exception as e:
         _finish_dots()
@@ -309,6 +320,9 @@ def main():
     _finish_dots()
 
     has_warnings = _print_output(outcome, config, dist_path, verbose=args.verbose)
+
+    if args.export:
+        print(f"{'exported':<11}export/{outcome['export'].name}")
 
     print("Indexing search...", end=" ", flush=True)
     try:
