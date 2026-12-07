@@ -167,20 +167,14 @@ def title_from_markdown(text):
     return None
 
 
-def trigger_label(event, ingested, flush=False, magnetizer_sha=None, magnetizer_pr=None,
-                  magnetizer_subject=None):
+def trigger_label(event, ingested, flush=False, magnetizer_sha=None, magnetizer_pr=None):
     if event == "push":
         return f"Push · inbox post {ingested} ingested" if ingested else "Push to main"
     if magnetizer_sha:
         if magnetizer_pr:
-            label = f"Magnetizer update <{magnetizer_pr['url']}|#{magnetizer_pr['number']}>"
-        else:
-            url = f"https://github.com/{MAGNETIZER_REPO}/commit/{magnetizer_sha}"
-            label = f"Magnetizer update <{url}|`{magnetizer_sha[:7]}`>"
-        if magnetizer_subject:
-            subject = re.sub(r"\s*\(#\d+\)$", "", magnetizer_subject)
-            label += f" — {_esc(subject)}"
-        return label
+            return f"Magnetizer update <{magnetizer_pr['url']}|#{magnetizer_pr['number']}>"
+        url = f"https://github.com/{MAGNETIZER_REPO}/commit/{magnetizer_sha}"
+        return f"Magnetizer update <{url}|`{magnetizer_sha[:7]}`>"
     return "Manual run (full rebuild)" if flush else "Manual run"
 
 
@@ -353,13 +347,12 @@ def main():
         titles = {}
 
     magnetizer_sha = env.get("MAGNETIZER_SHA") or None
-    magnetizer_pr = magnetizer_subject = None
+    magnetizer_pr = None
     if magnetizer_sha:
         token = env.get("GITHUB_TOKEN", "")
-        subject, pr = fetch_metadata(MAGNETIZER_REPO, magnetizer_sha,
-                                     lambda path: _github(path, token))
+        _, pr = fetch_metadata(MAGNETIZER_REPO, magnetizer_sha,
+                               lambda path: _github(path, token))
         magnetizer_pr = None if pr is UNAVAILABLE else pr
-        magnetizer_subject = None if subject is UNAVAILABLE else subject
 
     # The pushed commit's own message -- not HEAD, which may be CI's ingest
     # commit. Other triggers aren't caused by a blog commit, so get none.
@@ -381,8 +374,7 @@ def main():
         trigger=trigger_label(
             env.get("EVENT", ""), ingested_post(_read(env.get("INGEST_LOG", ""))),
             flush=env.get("FLUSH") == "true",
-            magnetizer_sha=magnetizer_sha, magnetizer_pr=magnetizer_pr,
-            magnetizer_subject=magnetizer_subject),
+            magnetizer_sha=magnetizer_sha, magnetizer_pr=magnetizer_pr),
         changes=changes, titles=titles, removed_titles=removed_titles,
         warnings=count_warnings(build_log),
         ingest_failed=env.get("INGEST_OUTCOME") == "failure",

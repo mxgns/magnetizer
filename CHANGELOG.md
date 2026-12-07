@@ -7,7 +7,7 @@
 
 ### 07/12/26
 
-- Slack: commit message shown on branch builds and blog publishes
+- Blog Slack messages show the pushed commit's message
 - Related posts can be listed as an inline array: `related: [12, 7]`
 
 ### 06/12/26

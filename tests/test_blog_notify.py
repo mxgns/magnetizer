@@ -259,19 +259,6 @@ def test_trigger_labels():
         "Magnetizer update <https://github.com/mxgns/magnetizer/commit/ca09750abc|`ca09750`>")
 
 
-def test_magnetizer_trigger_includes_change():
-    t = blog_notify.trigger_label
-    pr = {"number": 124, "title": "Related posts: accept an inline array",
-          "url": "https://github.com/mxgns/magnetizer/pull/124"}
-    assert t("workflow_dispatch", ingested=None, magnetizer_sha="1f820d9abc",
-             magnetizer_pr=pr, magnetizer_subject="Related posts: accept <x> (#124)") == (
-        f"Magnetizer update <{pr['url']}|#124> — Related posts: accept &lt;x&gt;")
-    assert t("workflow_dispatch", ingested=None, magnetizer_sha="1f820d9abc",
-             magnetizer_subject="Direct fix") == (
-        "Magnetizer update <https://github.com/mxgns/magnetizer/commit/1f820d9abc|`1f820d9`>"
-        " — Direct fix")
-
-
 def test_ingested_post_id_from_log():
     assert blog_notify.ingested_post("Post 149 created.\n") == "149"
     assert blog_notify.ingested_post("Nothing to ingest.\n") is None

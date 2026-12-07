@@ -92,15 +92,13 @@ def test_production_without_pr_omits_pr_line_and_link():
 def test_branch_build_passed():
     pr = {"number": 118, "title": "Add related posts",
           "url": "https://github.com/mxgns/magnetizer/pull/118"}
-    out = msg(branch="related-posts", sha="ee3ee29" + "0" * 33, pr=pr,
-              subject="Skip drafts in related posts")
+    out = msg(branch="related-posts", sha="ee3ee29" + "0" * 33, pr=pr)
     assert out == "\n".join([
         "*🧪 MAGNETIZER · BRANCH BUILD PASSED*",
         "",
         f"> ✅ <{RUN}|Tests passed> · Not deployed",
         f"> PR: <{pr['url']}|#118> — Add related posts",
         "> Branch: `related-posts` · `ee3ee29`",
-        "> Change: Skip drafts in related posts",
     ])
 
 
@@ -119,17 +117,7 @@ def test_branch_build_failed():
 def test_branch_without_pr_says_so():
     out = msg(branch="wip", pr=None)
     assert "PR: none yet" in out
-    assert "Branch: `wip` · `d44f3d7`" in out
-
-
-def test_branch_build_failed_includes_change():
-    out = msg(branch="wip", status="failure", subject="Try a thing")
-    assert out.endswith("> Change: Try a thing")
-
-
-def test_branch_unavailable_subject_is_labelled():
-    out = msg(branch="wip", subject=UNAVAILABLE)
-    assert out.endswith("> Change: unavailable (GitHub lookup failed)")
+    assert out.endswith("Branch: `wip` · `d44f3d7`")
 
 
 def test_slack_control_characters_are_escaped():
@@ -156,7 +144,7 @@ def test_unavailable_pr_on_branch_is_not_reported_as_none_yet():
     out = msg(branch="wip", pr=UNAVAILABLE)
     assert "PR: unavailable (GitHub lookup failed)" in out
     assert "none yet" not in out
-    assert "Branch: `wip` · `d44f3d7`" in out
+    assert out.endswith("Branch: `wip` · `d44f3d7`")
 
 
 def _getter(responses):
