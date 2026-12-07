@@ -167,14 +167,20 @@ def title_from_markdown(text):
     return None
 
 
-def trigger_label(event, ingested, flush=False, magnetizer_sha=None, magnetizer_pr=None):
+def trigger_label(event, ingested, flush=False, magnetizer_sha=None, magnetizer_pr=None,
+                  magnetizer_subject=None):
     if event == "push":
         return f"Push · inbox post {ingested} ingested" if ingested else "Push to main"
     if magnetizer_sha:
         if magnetizer_pr:
-            return f"Magnetizer update <{magnetizer_pr['url']}|#{magnetizer_pr['number']}>"
-        url = f"https://github.com/{MAGNETIZER_REPO}/commit/{magnetizer_sha}"
-        return f"Magnetizer update <{url}|`{magnetizer_sha[:7]}`>"
+            label = f"Magnetizer update <{magnetizer_pr['url']}|#{magnetizer_pr['number']}>"
+        else:
+            url = f"https://github.com/{MAGNETIZER_REPO}/commit/{magnetizer_sha}"
+            label = f"Magnetizer update <{url}|`{magnetizer_sha[:7]}`>"
+        if magnetizer_subject:
+            subject = re.sub(r"\s*\(#\d+\)$", "", magnetizer_subject)
+            label += f" — {_esc(subject)}"
+        return label
     return "Manual run (full rebuild)" if flush else "Manual run"
 
 
@@ -210,7 +216,7 @@ def _change_lines(changes, titles, removed_titles, site_url):
 
 def build_message(*, status, published, publish_outcome, save_cache, step_outcomes,
                   sha, site_url, run_url, trigger, changes, titles, removed_titles,
-                  warnings, ingest_failed):
+                  warnings, ingest_failed, change=None):
     live = f"<{site_url}|PUBLISHED>"
     alert = False
     if published and save_cache != "success":
@@ -253,6 +259,8 @@ def build_message(*, status, published, publish_outcome, save_cache, step_outcom
     if ingest_failed:
         details.append("⚠️ Inbox ingest failed · inbox/ left untouched")
     details.append(f"Commit: `{sha[:7]}`")
+    if change:
+        details.append(f"Change: {_esc(change)}")
 
     lines = [heading, ""] + [f"> {x}" for x in details]
     if alert:
@@ -345,12 +353,22 @@ def main():
         titles = {}
 
     magnetizer_sha = env.get("MAGNETIZER_SHA") or None
-    magnetizer_pr = None
+    magnetizer_pr = magnetizer_subject = None
     if magnetizer_sha:
         token = env.get("GITHUB_TOKEN", "")
-        _, pr = fetch_metadata(MAGNETIZER_REPO, magnetizer_sha,
-                               lambda path: _github(path, token))
+        subject, pr = fetch_metadata(MAGNETIZER_REPO, magnetizer_sha,
+                                     lambda path: _github(path, token))
         magnetizer_pr = None if pr is UNAVAILABLE else pr
+        magnetizer_subject = None if subject is UNAVAILABLE else subject
+
+    # The pushed commit's own message -- not HEAD, which may be CI's ingest
+    # commit. Other triggers aren't caused by a blog commit, so get none.
+    change = None
+    if env.get("EVENT") == "push" and env.get("GITHUB_SHA"):
+        try:
+            change = _git("log", "-1", "--format=%s", env["GITHUB_SHA"]).strip() or None
+        except (subprocess.CalledProcessError, OSError):
+            pass
 
     text = build_message(
         status=env["STATUS"],
@@ -363,10 +381,12 @@ def main():
         trigger=trigger_label(
             env.get("EVENT", ""), ingested_post(_read(env.get("INGEST_LOG", ""))),
             flush=env.get("FLUSH") == "true",
-            magnetizer_sha=magnetizer_sha, magnetizer_pr=magnetizer_pr),
+            magnetizer_sha=magnetizer_sha, magnetizer_pr=magnetizer_pr,
+            magnetizer_subject=magnetizer_subject),
         changes=changes, titles=titles, removed_titles=removed_titles,
         warnings=count_warnings(build_log),
         ingest_failed=env.get("INGEST_OUTCOME") == "failure",
+        change=change,
     )
     replies = thread_replies(
         build_log=build_log, ingest_log=_read(env.get("INGEST_LOG", "")),

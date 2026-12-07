@@ -110,7 +110,7 @@ def msg(**kw):
     args = dict(status="success", published=True, publish_outcome="success",
                 save_cache="success", step_outcomes={}, sha=SHA, site_url=SITE,
                 run_url=RUN, trigger="Push to main", changes=None, titles=TITLES,
-                removed_titles={}, warnings=0, ingest_failed=False)
+                removed_titles={}, warnings=0, ingest_failed=False, change=None)
     args.update(kw)
     return build_message(**args)
 
@@ -224,6 +224,25 @@ def test_details_quoted_heading_not():
     assert all(x.startswith("> ") for x in lines[2:])
 
 
+def test_change_line_follows_commit():
+    out = msg(change="Japan day 4")
+    assert out.endswith("> Commit: `3193f18`\n> Change: Japan day 4")
+
+
+def test_change_line_is_escaped():
+    assert msg(change="a < b & c").endswith("> Change: a &lt; b &amp; c")
+
+
+def test_no_change_line_without_change():
+    assert "Change:" not in msg()
+
+
+def test_change_line_on_failure():
+    out = msg(status="failure", published=False, publish_outcome="skipped",
+              step_outcomes={"build": "failure"}, change="Fix 158")
+    assert out.endswith("> Change: Fix 158")
+
+
 # trigger_label
 
 def test_trigger_labels():
@@ -238,6 +257,19 @@ def test_trigger_labels():
     assert t("workflow_dispatch", ingested=None, magnetizer_sha="ca09750abc",
              magnetizer_pr=None) == (
         "Magnetizer update <https://github.com/mxgns/magnetizer/commit/ca09750abc|`ca09750`>")
+
+
+def test_magnetizer_trigger_includes_change():
+    t = blog_notify.trigger_label
+    pr = {"number": 124, "title": "Related posts: accept an inline array",
+          "url": "https://github.com/mxgns/magnetizer/pull/124"}
+    assert t("workflow_dispatch", ingested=None, magnetizer_sha="1f820d9abc",
+             magnetizer_pr=pr, magnetizer_subject="Related posts: accept <x> (#124)") == (
+        f"Magnetizer update <{pr['url']}|#124> — Related posts: accept &lt;x&gt;")
+    assert t("workflow_dispatch", ingested=None, magnetizer_sha="1f820d9abc",
+             magnetizer_subject="Direct fix") == (
+        "Magnetizer update <https://github.com/mxgns/magnetizer/commit/1f820d9abc|`1f820d9`>"
+        " — Direct fix")
 
 
 def test_ingested_post_id_from_log():

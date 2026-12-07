@@ -44,6 +44,10 @@ def build_message(*, kind, status, branch, sha, subject, run_url, pr, outcomes):
     else:
         pr_line = None
     failed = f"<{run_url}|{_failed_part(status, outcomes)}>"
+    if subject is UNAVAILABLE:
+        change = _UNAVAILABLE_TEXT
+    else:
+        change = _esc(re.sub(r"\s*\(#\d+\)$", "", subject))
 
     if kind == "test" and branch != PRODUCTION_BRANCH:
         lines = [
@@ -53,6 +57,7 @@ def build_message(*, kind, status, branch, sha, subject, run_url, pr, outcomes):
             else f"❌ {failed} · Not deployed",
             pr_line or "PR: none yet",
             f"Branch: `{_esc(branch)}` · `{short}`",
+            f"Change: {change}",
         ]
     else:
         if kind == "test" and ok:
@@ -67,10 +72,6 @@ def build_message(*, kind, status, branch, sha, subject, run_url, pr, outcomes):
                           "couldn't be triggered> · Not deployed")
             else:
                 detail = f"🔴 {failed} on main · Not deployed"
-        if subject is UNAVAILABLE:
-            change = _UNAVAILABLE_TEXT
-        else:
-            change = _esc(re.sub(r"\s*\(#\d+\)$", "", subject))
         lines = [header, detail, f"Commit: `{short}`", f"Change: {change}"]
         if pr_line:
             lines.append(pr_line)
