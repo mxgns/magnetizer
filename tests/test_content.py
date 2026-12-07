@@ -1551,6 +1551,31 @@ class TestRelated:
         post = parse_post(md, 1, [])
         assert post.related == [12]
 
+    def test_related_inline_array(self):
+        md = "---\ndate: 2026-05-24\nrelated: [156, 157, about]\n---\n"
+        post = parse_post(md, 1, [])
+        assert post.related == [156, 157, "about"]
+
+    def test_related_inline_array_without_spaces(self):
+        md = "---\ndate: 2026-05-24\nrelated: [12,7]\n---\n"
+        post = parse_post(md, 1, [])
+        assert post.related == [12, 7]
+
+    def test_related_inline_array_single_item(self):
+        md = "---\ndate: 2026-05-24\nrelated: [12]\n---\n"
+        post = parse_post(md, 1, [])
+        assert post.related == [12]
+
+    def test_related_empty_inline_array(self):
+        md = "---\ndate: 2026-05-24\nrelated: []\n---\n"
+        post = parse_post(md, 1, [])
+        assert post.related == []
+
+    def test_related_inline_array_ignores_empty_items(self):
+        md = "---\ndate: 2026-05-24\nrelated: [12, , 7,]\n---\n"
+        post = parse_post(md, 1, [])
+        assert post.related == [12, 7]
+
     def test_related_duplicates_removed_keeping_order(self):
         md = "---\ndate: 2026-05-24\nrelated:\n  - 12\n  - 7\n  - 12\n---\n"
         post = parse_post(md, 1, [])

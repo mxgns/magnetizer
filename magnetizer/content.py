@@ -257,8 +257,14 @@ def _parse_frontmatter(text):
 def _parse_related(raw):
     """`related` front matter: a list (or a single scalar) of ids. Numeric ids
     are posts (ints, matching post ids elsewhere); anything else is a special
-    page name. Duplicates are dropped, first occurrence wins."""
-    items = raw if isinstance(raw, list) else [raw]
+    page name. Also accepts an inline array (`[12, 7, about]`). Duplicates
+    are dropped, first occurrence wins."""
+    if isinstance(raw, list):
+        items = raw
+    elif str(raw).startswith('[') and str(raw).endswith(']'):
+        items = str(raw)[1:-1].split(',')
+    else:
+        items = [raw]
     related = []
     for item in items:
         item = str(item).strip()

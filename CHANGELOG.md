@@ -5,6 +5,10 @@
 
 ## Released changes
 
+### 07/12/26
+
+- Related posts can be listed as an inline array: `related: [12, 7]`
+
 ### 06/12/26
 
 - Related posts: a post listing itself is shown unlinked instead of skipped
