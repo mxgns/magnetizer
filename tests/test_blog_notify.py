@@ -110,7 +110,7 @@ def msg(**kw):
     args = dict(status="success", published=True, publish_outcome="success",
                 save_cache="success", step_outcomes={}, sha=SHA, site_url=SITE,
                 run_url=RUN, trigger="Push to main", changes=None, titles=TITLES,
-                removed_titles={}, warnings=0, ingest_failed=False)
+                removed_titles={}, warnings=0, ingest_failed=False, change=None)
     args.update(kw)
     return build_message(**args)
 
@@ -222,6 +222,25 @@ def test_details_quoted_heading_not():
     lines = out.splitlines()
     assert not lines[0].startswith(">") and lines[1] == ""
     assert all(x.startswith("> ") for x in lines[2:])
+
+
+def test_change_line_follows_commit():
+    out = msg(change="Japan day 4")
+    assert out.endswith("> Commit: `3193f18`\n> Change: Japan day 4")
+
+
+def test_change_line_is_escaped():
+    assert msg(change="a < b & c").endswith("> Change: a &lt; b &amp; c")
+
+
+def test_no_change_line_without_change():
+    assert "Change:" not in msg()
+
+
+def test_change_line_on_failure():
+    out = msg(status="failure", published=False, publish_outcome="skipped",
+              step_outcomes={"build": "failure"}, change="Fix 158")
+    assert out.endswith("> Change: Fix 158")
 
 
 # trigger_label
