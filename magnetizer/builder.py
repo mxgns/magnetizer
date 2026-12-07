@@ -1002,8 +1002,11 @@ def _write_posts_index(published_posts_sorted_desc, config, special_page_posts_b
 def _write_export(export_dir, posts, special_page_posts, not_found_post, config, values, build_date):
     """Writes export/full-contents-<date>.xml (every post, drafts included,
     plus every special/404 page with shortcodes expanded) and returns its path.
-    The export dir carries its own `*` .gitignore so it's never committed."""
-    pages = list(special_page_posts) + ([not_found_post] if not_found_post is not None else [])
+    The export dir carries its own `*` .gitignore so it's never committed.
+    Expects unrendered posts/pages -- see the snapshot taken in build()."""
+    pages = list(special_page_posts)
+    if not_found_post is not None:
+        pages.append(_replace(not_found_post, url=config["404-page-output-filename"]))
     pages = [
         _replace(page, body_html=expand_shortcodes(page.body_html, values, f"{page.id}.md", None)[0])
         for page in pages
@@ -1015,7 +1018,7 @@ def _write_export(export_dir, posts, special_page_posts, not_found_post, config,
     export_dir.mkdir(exist_ok=True)
     (export_dir / ".gitignore").write_text("*\n")
     path = export_dir / export_filename(build_date)
-    path.write_text(render_export(posts, pages, config, build_date))
+    path.write_text(render_export(posts, pages, config, build_date), encoding="utf-8")
     return path
 
 
@@ -1063,6 +1066,11 @@ def build(cwd, flush=False, resources=False, refresh=False, on_progress=None, ex
     build_datetime = _datetime.now()
     build_date = build_datetime.date()
     values = _compute_dynamic_values(published_posts_sorted_desc, special_page_posts, build_date, build_datetime, warnings)
+
+    # Rendering expands shortcodes in place on the cached posts, so the export
+    # works from copies taken before that -- otherwise a post rebuilt this run
+    # would be expanded twice and one that wasn't only once.
+    export_posts = [_replace(p) for p in buildable_posts_sorted_desc] if export else []
 
     pages_dynamic_updates = {}
     deleted_page_filenames = set()
@@ -1157,7 +1165,7 @@ def build(cwd, flush=False, resources=False, refresh=False, on_progress=None, ex
     result = {"created": created, "updated": updated, "deleted": deleted, "log": log, "warnings": warnings}
     if export:
         result["export"] = _write_export(
-            cwd / "export", buildable_posts_sorted_desc, special_page_posts, not_found_post,
+            cwd / "export", export_posts, special_page_posts, not_found_post,
             config, values, build_date,
         )
     return result

@@ -1,5 +1,6 @@
 """Tests for magnetizer/export.py and the build.py --export full-contents export."""
 
+import os
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -12,6 +13,7 @@ from magnetizer.export import export_filename, render_export
 from conftest import make_post, make_project
 
 BUILD_SCRIPT = Path(__file__).parent.parent / "build.py"
+MINIMAL_MD_TITLED = "---\ndate: 2026-05-24\ntitle: Hi\n---\n\nHello\n"
 
 CONFIG = {"site_name": "My Blog", "site_url": "https://example.github.io"}
 
@@ -189,3 +191,53 @@ class TestBuildCliExport:
     def test_no_flag_no_export(self, tmp_path):
         self._run([], _project(tmp_path))
         assert not (tmp_path / "export").exists()
+
+
+NOT_FOUND_CONFIG = (
+    "site_name: Test Blog\nsite_url: https://example.github.io\nposts_per_page: 2\n"
+    "404-page-input-filename: error-404.md\n404-page-output-filename: 404.html\n"
+)
+
+
+class TestBuildExportReviewFixes:
+
+    def test_404_page_url_is_configured_output_filename(self, tmp_path):
+        make_project(tmp_path, config=NOT_FOUND_CONFIG, posts={1: MINIMAL_MD_TITLED})
+        (tmp_path / "content" / "error-404.md").write_text("---\ntitle: Not found\n---\n\nGone\n")
+        build(tmp_path, export=True)
+        root = ET.parse(_export_path(tmp_path)).getroot()
+        assert root.find("page[@name='error-404']").get("url") == "https://example.github.io/404.html"
+
+    def test_shortcodes_expanded_once_whether_or_not_post_was_rebuilt(self, tmp_path):
+        # Post 1's title is a literal shortcode; post 2 lists it via
+        # {{ favourite_post_list }}. Expanding post 2's body twice would turn
+        # that listed title into a number.
+        make_project(tmp_path, posts={
+            1: "---\ndate: 2026-05-24\ntitle: \"{{ post_count }}\"\nfavourite: true\n---\n\nHi\n",
+            2: "---\ndate: 2026-05-25\ntitle: Favs\n---\n\n{{ favourite_post_list }}\n",
+        })
+        build(tmp_path, export=True)
+        rebuilt = _export_path(tmp_path).read_text(encoding="utf-8")
+        build(tmp_path, export=True)
+        unchanged = _export_path(tmp_path).read_text(encoding="utf-8")
+        assert rebuilt == unchanged
+
+    def test_export_is_utf8_regardless_of_locale(self, tmp_path):
+        # Runs just the export writer under a Latin-1 locale (the rest of the
+        # build isn't locale-proof), so the default text encoding isn't UTF-8.
+        script = (
+            "import sys, datetime; from pathlib import Path\n"
+            f"sys.path.insert(0, {str(BUILD_SCRIPT.parent)!r})\n"
+            "from magnetizer.builder import _write_export\n"
+            "from magnetizer.content import parse_post\n"
+            "post = parse_post('---\\ndate: 2026-05-24\\ntitle: Caf\\u00e9 \\u2192\\n---\\n\\nHi\\n', 1, [])\n"
+            "_write_export(Path(sys.argv[1]), [post], [], None,"
+            " {'site_name': 'B', 'site_url': 'https://e.io', '404-page-output-filename': None}, {},"
+            " datetime.date(2026, 12, 7))\n"
+        )
+        env = {**os.environ, "LC_ALL": "en_US.ISO8859-1", "LANG": "en_US.ISO8859-1", "PYTHONUTF8": "0"}
+        result = subprocess.run([sys.executable, "-c", script, str(tmp_path / "export")],
+                                capture_output=True, env=env)
+        path = tmp_path / "export" / "full-contents-2026-12-07.xml"
+        assert path.exists(), result.stderr
+        assert ET.parse(path).getroot().find("post").findtext("title") == "Café →"
