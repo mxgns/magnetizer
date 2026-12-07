@@ -7,6 +7,7 @@
 
 ### 07/12/26
 
+- `build.py --export`: full-contents XML export of all posts and pages
 - Blog Slack messages show the pushed commit's message
 - Related posts can be listed as an inline array: `related: [12, 7]`
 
