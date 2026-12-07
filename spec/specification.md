@@ -1024,7 +1024,7 @@ related:
   - about
 ```
 
-- Each entry made up only of digits is a post id (`12` → `12.html`); any other entry is a special page name from `special_pages` (`about` → `about.html`). A single entry may also be written as a scalar (`related: 12`). Duplicates are dropped, keeping the first occurrence.
+- Each entry made up only of digits is a post id (`12` → `12.html`); any other entry is a special page name from `special_pages` (`about` → `about.html`). A single entry may also be written as a scalar (`related: 12`), and any number as an inline array (`related: [156, 157, about]`; empty items are ignored, `[]` is the same as no `related`). Duplicates are dropped, keeping the first occurrence.
 - Links are one-way: listing `12` on post `5` adds a link on `5.html` only. Post `12` doesn't link back unless its own frontmatter lists `5`.
 - Entries are shown in the order listed.
 

@@ -253,7 +253,7 @@ related:
   - about
 ```
 
-A numeric entry is a post id; anything else is a special page name. A single entry can also be written inline (`related: 12`). Links are one-way — the listed posts don't link back unless they list this one themselves.
+A numeric entry is a post id; anything else is a special page name. A single entry can also be written inline (`related: 12`), and several as an inline array (`related: [156, 157, about]`). Links are one-way — the listed posts don't link back unless they list this one themselves.
 
 On the post's own page, a `<section class="related">` with an `<h2>Related posts</h2>` heading and a `<ul>` of links (using each target's display text, the same as its heading) is rendered inside the `<article>`, after the date footer and any comments, before the newer/older navigation. It's never shown on index or category pages, and is omitted entirely if no entries resolve. An entry pointing at the page itself is kept in its listed position, as plain text instead of a link (`<li aria-current="page">`) — so a series of posts can share one identical `related` list.
 
