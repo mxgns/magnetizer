@@ -5,6 +5,10 @@
 
 ## Released changes
 
+### 12/12/26
+
+- `new-post.py` and `publish.py` pull from origin first
+
 ### 07/12/26
 
 - `build.py --export`: full-contents XML export of all posts and pages

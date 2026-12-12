@@ -549,3 +549,77 @@ class TestLatestImages:
         assert result.returncode != 0
         assert "Traceback" not in result.stderr
         assert not (project_dir / "content" / "1.md").exists()
+
+
+# ---------------------------------------------------------------------------
+# Pull before creating
+# ---------------------------------------------------------------------------
+
+def _git(args, cwd):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.fixture
+def cloned_project(tmp_path):
+    """A project cloned from a local bare remote, plus a second clone
+    ('other') standing in for CI pushing ingested posts."""
+    remote = tmp_path / "remote.git"
+    _git(["init", "--bare", "-q", "-b", "main", str(remote)], tmp_path)
+    seed = tmp_path / "seed"
+    (seed / "content").mkdir(parents=True)
+    (seed / "content" / "1.md").write_text("---\ndate: 2026-01-01\n---\n")
+    _git(["init", "-q", "-b", "main"], seed)
+    _git(["config", "user.email", "t@example.com"], seed)
+    _git(["config", "user.name", "T"], seed)
+    _git(["add", "-A"], seed)
+    _git(["commit", "-q", "-m", "Initial"], seed)
+    _git(["remote", "add", "origin", str(remote)], seed)
+    _git(["push", "-q", "origin", "main"], seed)
+    local = tmp_path / "local"
+    _git(["clone", "-q", str(remote), str(local)], tmp_path)
+    return local, seed
+
+
+def _push_post(seed, post_id):
+    (seed / "content" / f"{post_id}.md").write_text("---\ndate: 2026-01-02\n---\n")
+    _git(["add", "-A"], seed)
+    _git(["commit", "-q", "-m", f"Ingest {post_id}"], seed)
+    _git(["push", "-q", "origin", "main"], seed)
+
+
+class TestPullBeforeCreating:
+
+    def test_pulls_remote_posts_first(self, cloned_project):
+        local, seed = cloned_project
+        _push_post(seed, 2)
+
+        result = run_new_post([], cwd=local)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (local / "content" / "2.md").read_text() == "---\ndate: 2026-01-02\n---\n"
+
+    def test_post_id_accounts_for_pulled_posts(self, cloned_project):
+        local, seed = cloned_project
+        _push_post(seed, 2)
+
+        result = run_new_post([], cwd=local)
+
+        assert "Post 3 successfully created" in result.stdout
+        assert (local / "content" / "3.md").exists()
+
+    def test_pull_failure_warns_but_still_creates(self, cloned_project):
+        local, seed = cloned_project
+        _git(["checkout", "-q", "-b", "other"], local)
+
+        result = run_new_post([], cwd=local)
+
+        assert result.returncode == 0
+        assert "Warning" in result.stderr
+        assert (local / "content" / "2.md").exists()
+
+    def test_warns_when_not_a_git_repo(self, project_dir):
+        result = run_new_post([], cwd=project_dir)
+
+        assert result.returncode == 0
+        assert "Warning" in result.stderr
+        assert (project_dir / "content" / "1.md").exists()

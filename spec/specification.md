@@ -121,9 +121,10 @@ Examples:
 This will:
 
 1. Validate that a `content/` directory is present inside the current directory (or stop the execution with a descriptive error).
-2. Determine the `post-id` for the new post by finding the highest existing `post-id` from the files in the `content/` directory and increase this by 1.
-3. Create a .md file named `{post-id}.md` 
-4. Populate the .md file with the appropriate information:
+2. Once the arguments have been validated, pull from `origin main` (the same fast-forward-only pull as `pull.py`), so posts ingested elsewhere — e.g. by CI from the iPad — are present before the `post-id` is chosen. Prints `Pulled N commit(s).` if anything was pulled. If the pull fails for any reason (offline, not a git repository, not on `main`, diverged, or the fast-forward would overwrite local files), print `Warning: could not pull from origin main; the post ID may clash.` plus the underlying error to stderr and carry on — creating a post offline is allowed; `publish.py`'s own pull catches any clash before anything is pushed.
+3. Determine the `post-id` for the new post by finding the highest existing `post-id` from the files in the `content/` directory and increase this by 1.
+4. Create a .md file named `{post-id}.md` 
+5. Populate the .md file with the appropriate information:
     1. The post date (i.e. the date when running the script) in ISO 8601 format (`YYYY-MM-DD`) in the .md frontmatter
     2. If a title was provided, include this in the .md frontmatter.
     3. If any images were provided, include an `images:` list in the frontmatter with a numbered placeholder alt text for each image, e.g. `Image 1`, `Image 2`, etc.
@@ -143,13 +144,13 @@ This will:
 
     ```
 
-5. If any image file names (strings ending with an image file name extension, e.g. `.jpg`) were provided, do the following for each `{image-file-name}`, in the order in which they were provided:
+6. If any image file names (strings ending with an image file name extension, e.g. `.jpg`) were provided, do the following for each `{image-file-name}`, in the order in which they were provided:
     1. If a file with the `{image-file-name}`, copy it as `{post-id}-image-{image-number}.{image-file-extension}` into the `content/` directory.  `{image-number}` is an incremental two-digit number (starting from `01` for the post) and `{image-file-extension}` is the extension of the original file.
     2. If not, output a warning on the command line: `Image {image-file-name} could not be found!`
 
     Note: `{image-file-name}`  may include a path (so it could, for example, be `../photos/my-photo.jpg`). If no path specified, the current directory (the project root) is assumed.
 
-6. Alternatively, if `--latest-images N` is given, a `DIRECTORY` argument is required in place of explicit `IMAGES`. Instead of step 5, `new-post.py`:
+7. Alternatively, if `--latest-images N` is given, a `DIRECTORY` argument is required in place of explicit `IMAGES`. Instead of step 6, `new-post.py`:
     1. Validates that `DIRECTORY` exists (or stops execution with a descriptive error).
     2. Scans the top level of `DIRECTORY` (non-recursively) for image files (`.jpg`, `.jpeg`, `.png`, `.svg`).
     3. Stops execution with a descriptive error if fewer than `N` images are found.
@@ -157,7 +158,7 @@ This will:
 
     A `TITLE` may still be provided alongside `--latest-images N DIRECTORY`.
 
-7. Exit and return to the command line, stating: `Post {post-id} successfully created.` 
+8. Exit and return to the command line, stating: `Post {post-id} successfully created.` 
 
 After running the script, the user will typically open the generated .md file in their favourite editor to add further content.
 
@@ -1815,10 +1816,11 @@ Usage: `publish.py [MESSAGE]`
 
 Must be run from the project root (same convention as `build.py`/`new-post.py`).
 
-1. Run `build.py` (no flags) as a sanity check, with a 600-second timeout. If it fails or times out, stop — nothing is staged, committed, or pushed.
-2. Refuse to continue if the current branch isn't `main` — pushing a commit made on another branch to `origin main` would silently push whatever `main` already was, not the new commit, while still reporting success.
-3. Stage everything in the project directory (`git add -A`), then unstage `dist/` and `manifest.json` if either ended up staged. This is defensive, independent of `.gitignore`: `dist/` is a clone of the Pages repo (a nested git repository), and `git add -A` would otherwise commit it as a bare gitlink if a project ever forgot to ignore it. Both are also unstaged in the normal case, where `.gitignore` already excludes them and this is a no-op.
-4. If nothing is staged, print `Nothing to publish — no changes to commit.` and exit 0.
-5. Otherwise, commit with `MESSAGE` if given, or `Update {timestamp}` (`%Y-%m-%d %H:%M:%S`) if not, then push to `origin main`.
+1. Pull from `origin main` (the same fast-forward-only pull as `pull.py`), so changes pushed elsewhere — e.g. a post ingested by CI — are included and the final push can't be rejected as non-fast-forward after the local commit is made. Prints `Pulled N commit(s).` if anything was pulled. If the pull fails (offline, not on `main`, diverged, or the fast-forward would overwrite uncommitted local files — e.g. a locally created post whose ID was meanwhile taken on origin), print the error and `Pull failed — not publishing.` and exit 1 — nothing is built, staged, committed, or pushed.
+2. Run `build.py` (no flags) as a sanity check, with a 600-second timeout. If it fails or times out, stop — nothing is staged, committed, or pushed.
+3. Refuse to continue if the current branch isn't `main` — pushing a commit made on another branch to `origin main` would silently push whatever `main` already was, not the new commit, while still reporting success.
+4. Stage everything in the project directory (`git add -A`), then unstage `dist/` and `manifest.json` if either ended up staged. This is defensive, independent of `.gitignore`: `dist/` is a clone of the Pages repo (a nested git repository), and `git add -A` would otherwise commit it as a bare gitlink if a project ever forgot to ignore it. Both are also unstaged in the normal case, where `.gitignore` already excludes them and this is a no-op.
+5. If nothing is staged, print `Nothing to publish — no changes to commit.` and exit 0.
+6. Otherwise, commit with `MESSAGE` if given, or `Update {timestamp}` (`%Y-%m-%d %H:%M:%S`) if not, then push to `origin main`.
 
 A git failure at any step raises an error and stops; nothing partially staged or committed is pushed.
