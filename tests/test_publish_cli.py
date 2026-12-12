@@ -22,7 +22,7 @@ def make_published_project(tmp_path):
     """A buildable project, already a git repo with an initial commit pushed
     to a local bare 'remote', so push doesn't need network access."""
     remote = tmp_path / "remote.git"
-    subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+    subprocess.run(["git", "init", "--bare", "-q", "-b", "main", str(remote)], check=True)
 
     project = tmp_path / "project"
     project.mkdir()
