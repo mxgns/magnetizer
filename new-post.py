@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from magnetizer.content import IMAGE_EXTENSIONS
 from magnetizer.post import build_markdown, copy_images, get_next_post_id
+from magnetizer.pull import pull
 
 IMAGE_EXTS = {f".{ext}" for ext in IMAGE_EXTENSIONS}
 
@@ -87,6 +88,17 @@ def main():
         images = [a for a in parsed.args if Path(a).suffix.lower() in IMAGE_EXTS]
         non_images = [a for a in parsed.args if Path(a).suffix.lower() not in IMAGE_EXTS]
         title = non_images[0] if non_images else None
+
+    # Catch up on posts ingested elsewhere (e.g. CI from the iPad) so the new
+    # post's ID doesn't collide with one already on origin. Offline or not on
+    # main is not fatal here -- publish.py's own pull will catch it later.
+    try:
+        pulled = pull(Path.cwd())
+    except RuntimeError as e:
+        print(f"Warning: could not pull from origin main; the post ID may clash.\n  {e}", file=sys.stderr)
+    else:
+        if pulled:
+            print(f"Pulled {pulled} commit{'s' if pulled != 1 else ''}.")
 
     post_id = get_next_post_id(content_dir)
     image_count = copy_images(images, content_dir, post_id)

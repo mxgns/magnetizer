@@ -128,3 +128,65 @@ class TestBuildFailureAbortsPublish:
             capture_output=True, text=True, check=True,
         )
         assert "99-image-01.jpg" in status.stdout
+
+
+def push_from_elsewhere(remote, tmp_path, filename, content):
+    """Simulate CI's ingest-and-push landing a commit on origin/main that the
+    local project doesn't have yet."""
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(remote), str(other)], check=True)
+    subprocess.run(["git", "config", "user.email", "ci@example.com"], cwd=other, check=True)
+    subprocess.run(["git", "config", "user.name", "CI"], cwd=other, check=True)
+    (other / filename).write_text(content)
+    subprocess.run(["git", "add", "-A"], cwd=other, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", f"Ingest {filename}"], cwd=other, check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=other, check=True)
+
+
+class TestPullsBeforePublishing:
+
+    def test_remote_commit_is_pulled_and_local_change_published(self, tmp_path):
+        project, remote = make_published_project(tmp_path)
+        push_from_elsewhere(remote, tmp_path, "content/2.md", MINIMAL_MD)
+        (project / "content" / "3.md").write_text(MINIMAL_MD)
+
+        result = run_publish(["Add post 3"], cwd=project)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (project / "content" / "2.md").exists()
+        assert remote_log(remote)[:2] == ["Add post 3", "Ingest content/2.md"]
+
+    def test_pulled_content_is_built(self, tmp_path):
+        project, remote = make_published_project(tmp_path)
+        push_from_elsewhere(remote, tmp_path, "content/2.md", MINIMAL_MD)
+
+        run_publish([], cwd=project)
+
+        assert (project / "dist" / "2.html").exists()
+
+    def test_pull_failure_aborts_without_committing(self, tmp_path):
+        project, remote = make_published_project(tmp_path)
+        push_from_elsewhere(remote, tmp_path, "content/2.md", MINIMAL_MD)
+        # Same filename created locally: the fast-forward would overwrite it.
+        (project / "content" / "2.md").write_text(MINIMAL_MD + "\nLocal.\n")
+        before = remote_log(remote)
+
+        result = run_publish(["Should not land"], cwd=project)
+
+        assert result.returncode == 1
+        assert remote_log(remote) == before
+        local_log = subprocess.run(
+            ["git", "log", "--format=%s"], cwd=project,
+            capture_output=True, text=True, check=True,
+        ).stdout.splitlines()
+        assert "Should not land" not in local_log
+        assert (project / "content" / "2.md").read_text().endswith("Local.\n")
+
+    def test_pull_failure_skips_build(self, tmp_path):
+        project, remote = make_published_project(tmp_path)
+        subprocess.run(["git", "checkout", "-q", "-b", "other"], cwd=project, check=True)
+
+        result = run_publish([], cwd=project)
+
+        assert result.returncode == 1
+        assert not (project / "dist" / "1.html").exists()

@@ -86,7 +86,7 @@ new-post.py photo1.jpg photo2.jpg "Post title"  Post with images and a title
 new-post.py --latest-images 3 ../blog_images/   Post with the 3 most recent images from a directory
 ```
 
-This creates a numbered `.md` file in `content/` and copies any images alongside it. Open the `.md` file in your editor to add content.
+This creates a numbered `.md` file in `content/` and copies any images alongside it. Open the `.md` file in your editor to add content. It pulls from `origin main` first, so the post number doesn't clash with posts ingested elsewhere (e.g. from the iPad); if the pull fails (e.g. offline) it warns and creates the post anyway.
 
 Use `--latest-images N DIRECTORY` instead of listing images by hand to pick the `N` most recently modified images from the top level of `DIRECTORY`. A title can still be added after the directory. The command fails if `DIRECTORY` doesn't exist or contains fewer than `N` images.
 
@@ -641,7 +641,7 @@ The URL list is rebuilt on every full build from every dated, published, non-dra
 
 `dist/` must be a clone of your GitHub Pages repository, kept that way across a full rebuild — `--flush` deliberately preserves `.git`, `CNAME`, and `.nojekyll` rather than deleting them along with everything else. Magnetizer itself has no built-in way to push `dist/` anywhere; publishing it (via CI, a manual `git push`, or anything else) is outside this tool's scope. (An earlier `build.py --push`/`--force` existed for this; removed as unnecessary now that CI is the normal publishing path — see `magnetizer`#71, or git history if a similar built-in step is ever genuinely needed again.)
 
-To publish the project's own source (`content/`, `resources/`, etc.) rather than the generated `dist/` output, use `publish.py [MESSAGE]` instead — it builds locally first as a sanity check, then commits and pushes to `origin main`. Prints `Nothing to publish` and exits cleanly if there's nothing to commit.
+To publish the project's own source (`content/`, `resources/`, etc.) rather than the generated `dist/` output, use `publish.py [MESSAGE]` instead — it pulls from `origin main` first (fast-forward only; it stops without publishing if that fails), builds locally as a sanity check, then commits and pushes to `origin main`. Prints `Nothing to publish` and exits cleanly if there's nothing to commit.
 
 `publish.py`'s read counterpart is `pull.py` — run it to catch up the project's entire source on changes made elsewhere: a post dropped in `inbox/` from the iPad and ingested by CI, or any other tracked file (templates, resources, `config.yaml`, etc.) pushed from another machine. It only ever fast-forwards: `Already up to date.` when there's nothing new, `Pulled N commit(s).` on a clean fast-forward, or a clear error with no changes made if local `main` and `origin/main` have diverged — resolve that manually (e.g. `git rebase origin/main`), the same as any other git conflict.
 

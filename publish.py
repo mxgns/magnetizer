@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from magnetizer.pull import pull
 from magnetizer.source_publisher import publish_source, run_build
 
 _BUILD_SCRIPT = Path(__file__).parent / "build.py"
@@ -14,7 +15,8 @@ def main():
     parser = argparse.ArgumentParser(
         prog="publish.py",
         description=(
-            "Build the project locally as a sanity check, then commit and push any "
+            "Pull from origin main (fast-forward only), build the project locally "
+            "as a sanity check, then commit and push any "
             "changes in the current directory to origin main. This publishes the "
             "project's own source, not dist/ (the generated output), which this "
             "script never touches."
@@ -27,6 +29,15 @@ def main():
         help="Commit message (default: 'Update {timestamp}').",
     )
     args = parser.parse_args()
+
+    try:
+        pulled = pull(Path.cwd())
+    except RuntimeError as e:
+        print(f"  {e}", file=sys.stderr)
+        print("Pull failed — not publishing.", file=sys.stderr)
+        sys.exit(1)
+    if pulled:
+        print(f"Pulled {pulled} commit{'s' if pulled != 1 else ''}.")
 
     try:
         build_ok = run_build(_BUILD_SCRIPT, Path.cwd())
