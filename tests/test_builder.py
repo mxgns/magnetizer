@@ -11,7 +11,7 @@ from magnetizer.builder import _apply_image_row_ratios, _build_post_images, buil
 from magnetizer.content import Image
 from magnetizer.image import image_dimensions
 from magnetizer.render import render_random_page_content, render_random_page_script, render_template
-from conftest import MINIMAL_MD, TEMPLATE, make_project
+from conftest import _DEFAULT_CONFIG, MINIMAL_MD, TEMPLATE, make_project
 
 
 # ---------------------------------------------------------------------------
@@ -4446,3 +4446,88 @@ class TestRelatedPostsReviewFixes:
         warnings = build(p)["warnings"]
         assert 'href="about.html"' not in (p / "dist" / "1.html").read_text()
         assert any(f == "1.html" and "about" in msg for f, msg in warnings)
+
+
+# ---------------------------------------------------------------------------
+# Stored warnings — re-reported on incremental builds until fixed
+# ---------------------------------------------------------------------------
+
+_CATEGORY_CONFIG = (
+    "site_name: Test Blog\nsite_url: https://example.github.io\n"
+    "posts_per_page: 2\ncategories:\n  travel: Travel\n"
+)
+_BAD_CATEGORY_MD = "---\ndate: 2026-05-24\ncategory: nope\n---\n\nHello world\n"
+_GOOD_CATEGORY_MD = "---\ndate: 2026-05-24\ncategory: travel\n---\n\nHello world\n"
+
+
+def _page_warnings(result, page):
+    return [msg for f, msg in result["warnings"] if f == page]
+
+
+class TestStoredWarnings:
+
+    def test_unchanged_post_warning_reported_again(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        build(p)
+
+        result = build(p)
+
+        assert _page_warnings(result, "1.html") == ["Unknown category: 'nope'"]
+
+    def test_rebuilt_post_warning_not_duplicated(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        build(p)
+
+        result = build(p, refresh=True)
+
+        assert _page_warnings(result, "1.html") == ["Unknown category: 'nope'"]
+
+    def test_warning_cleared_once_post_fixed(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        build(p)
+        (p / "content" / "1.md").write_text(_GOOD_CATEGORY_MD)
+        build(p)
+
+        result = build(p)
+
+        assert _page_warnings(result, "1.html") == []
+
+    def test_warning_dropped_once_post_deleted(self, tmp_path):
+        p = make_project(
+            tmp_path, posts={1: _GOOD_CATEGORY_MD, 2: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG,
+        )
+        build(p)
+        (p / "content" / "2.md").unlink()
+        build(p)
+
+        result = build(p)
+
+        assert _page_warnings(result, "2.html") == []
+
+    def test_unchanged_special_page_warning_reported_again(self, tmp_path):
+        p = make_project(tmp_path, posts={1: MINIMAL_MD}, config=_ABOUT_CONFIG)
+        (p / "content" / "about.md").write_text("---\ntitle: About\n---\n\n### Deep\n\nContent.\n")
+        build(p)
+
+        result = build(p)
+
+        assert len(_page_warnings(result, "about.html")) == 1
+
+    def test_special_page_warning_dropped_once_removed_from_config(self, tmp_path):
+        p = make_project(tmp_path, posts={1: MINIMAL_MD}, config=_ABOUT_CONFIG)
+        (p / "content" / "about.md").write_text("---\ntitle: About\n---\n\n### Deep\n\nContent.\n")
+        build(p)
+        (p / "content" / "about.md").unlink()
+        (p / "config.yaml").write_text(_DEFAULT_CONFIG)
+
+        result = build(p)
+
+        assert _page_warnings(result, "about.html") == []
+
+    def test_warnings_stored_in_manifest(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        build(p)
+
+        manifest = json.loads((p / "manifest.json").read_text())
+
+        assert manifest["pages"]["1.html"]["warnings"] == ["Unknown category: 'nope'"]

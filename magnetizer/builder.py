@@ -1022,6 +1022,31 @@ def _write_export(export_dir, posts, special_page_posts, not_found_post, config,
     return path
 
 
+def _current_page_filenames(buildable_post_ids, config):
+    names = {f"{post_id}.html" for post_id in buildable_post_ids}
+    names.update(f"{name}.html" for name in config["special_pages"])
+    if _not_found_page_name(config):
+        names.add(config["404-page-output-filename"])
+    return names
+
+
+def _store_and_replay_page_warnings(warnings, pages_dynamic_updates, prev_pages, current_pages):
+    """Page warnings are only produced when a page is rendered, so an
+    incremental build would otherwise stop reporting them once the page is
+    built. Pages rendered this run store their warnings in their manifest
+    pages entry; pages not rendered this run (but still part of the site)
+    have their stored warnings re-reported, so they show up on every build
+    until fixed."""
+    for page_filename, entry in pages_dynamic_updates.items():
+        msgs = [msg for f, msg in warnings if f == page_filename]
+        if msgs:
+            entry["warnings"] = msgs
+    for page_filename, entry in prev_pages.items():
+        if page_filename in pages_dynamic_updates or page_filename not in current_pages:
+            continue
+        warnings.extend((page_filename, msg) for msg in entry.get("warnings", []))
+
+
 def build(cwd, flush=False, resources=False, refresh=False, on_progress=None, export=False):
     cwd = Path(cwd)
     content_dir = cwd / "content"
@@ -1121,6 +1146,11 @@ def build(cwd, flush=False, resources=False, refresh=False, on_progress=None, ex
         related_stale_pages=related_stale_pages, resolve_related=resolve_related,
     )
     specials_rebuilt = specials_rebuilt or not_found_rebuilt
+
+    _store_and_replay_page_warnings(
+        warnings, pages_dynamic_updates, prev_pages,
+        _current_page_filenames(buildable_post_ids_sorted_desc, config),
+    )
 
     photos = None
     if post_ids_to_build or refresh or specials_rebuilt:

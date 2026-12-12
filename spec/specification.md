@@ -195,6 +195,9 @@ Options:
   --export      Also write an XML export with the full contents of every post
                 (drafts included) and special page to
                 ./export/full-contents-YYYY-MM-DD.xml. ./export is git-ignored.
+  --fail-on-warnings
+                Build as normal, but exit with status 2 if there are any
+                warnings. Used by publish.py to stop before publishing.
   --verbose     Print a detailed log of every file created, updated, or removed
                 during the build.
 
@@ -289,7 +292,7 @@ Examples:
     DONE with warnings
     ```
 
-    The final status line is `DONE` (green) on success, `DONE with warnings` (yellow, `DONE` in colour) when warnings were raised, or `ERROR` (red) if the build failed. Warnings are collected and shown in-line — per post, or on their own `{page}.html   ⚠ {message}` line for a special page or a sitewide (non-page) issue — and never interrupt the build. Deleted posts are counted in the totals line but never appear in the pages summary. Category pages are summarised as `categories(N)` — the total number of category pages built across every category, not listed individually — the same way paginated index pages are summarised as `index(+N)`. Gallery pages are summarised as `gallery(+N)` in the pages-updated line, the same way paginated index pages are summarised as `index(+N)`. The `Generating {site_name} → dist/` header line is only printed in verbose mode. A draft post's line gets a `[draft]` label in verbose output, the same way an image count gets a `[N imgs]` label (see [Draft posts](#draft-posts)).
+    The final status line is `DONE` (green) on success, `DONE with warnings` (yellow, `DONE` in colour) when warnings were raised, or `ERROR` (red) if the build failed. Warnings are collected and shown in-line — per post, or on their own `{page}.html   ⚠ {message}` line for a special page or a sitewide (non-page) issue — and never interrupt the build — the exit status stays 0 unless `--fail-on-warnings` is passed, in which case a build with any warnings still completes in full (output written, search indexed, `DONE with warnings` printed) and then exits with status 2. A page's warnings are reported on every build until fixed, not only on the build that rendered it: each rendered page's warnings are stored in its `manifest.json` `pages` entry, and a page not rendered this run has its stored warnings re-reported (see [Manifest](#manifest)). Deleted posts are counted in the totals line but never appear in the pages summary. Category pages are summarised as `categories(N)` — the total number of category pages built across every category, not listed individually — the same way paginated index pages are summarised as `index(+N)`. Gallery pages are summarised as `gallery(+N)` in the pages-updated line, the same way paginated index pages are summarised as `index(+N)`. The `Generating {site_name} → dist/` header line is only printed in verbose mode. A draft post's line gets a `[draft]` label in verbose output, the same way an image count gets a `[N imgs]` label (see [Draft posts](#draft-posts)).
 
 ### Configuration
 
@@ -1514,7 +1517,8 @@ The manifest has the following structure:
   },
   "pages": {
     "1.html": {
-      "dynamic": false
+      "dynamic": false,
+      "warnings": ["Unknown category: 'nope'"]
     },
     "about.html": {
       "dynamic": true
@@ -1530,7 +1534,7 @@ Where:
 - Keys with a `resources/` prefix are filenames from `resources/`
 - `sha256` is the authoritative record of the file's content at the time of the last successful build. A file has changed if and only if it is new, has been removed, or its `sha256` no longer matches.
 - `size` and `mtime` are a fast path only: if a file's current size and mtime both match the manifest, its stored `sha256` is reused without re-reading the file. If either differs (including a fresh checkout, where every file's mtime is new), the file is re-hashed and compared — a file that was only touched, or checked out fresh with unchanged content, re-hashes to the same value and is correctly treated as unchanged, so its manifest entry is refreshed (new `size`/`mtime`, same `sha256`) without counting as a content change.
-- `pages` is a map of generated page filename (a post's or special page's own `.html` output, not index/category/archive pages) to `{"dynamic": bool}` — see [Dynamic values](#dynamic-values) for how this flag is used to decide what gets rebuilt
+- `pages` is a map of generated page filename (a post's or special page's own `.html` output, not index/category/archive pages) to `{"dynamic": bool}` — see [Dynamic values](#dynamic-values) for how this flag is used to decide what gets rebuilt — plus a `warnings` list of the page's warning messages, present only if it had any when last rendered. Each build replaces the entry of every page it renders, so fixing a warning clears it once the page is rebuilt. A page not rendered in a build has its stored `warnings` re-reported as that build's own warnings — as long as the page is still part of the site (a current post, a special page still in `config.yaml`, or the 404 page). A warning that depends on `config.yaml` (e.g. `Unknown category`) and is fixed by editing the config rather than the post isn't cleared until the page is next rendered, since config changes don't trigger rebuilds — run `build.py --refresh`. A manifest written before this field existed has no stored warnings for already-built pages; run `build.py --refresh` once to populate it
 
 The manifest is:
 
@@ -1812,12 +1816,12 @@ Scans every `.jpg`, `.jpeg` and `.png` file under `DIRECTORY` (case-insensitive 
 
 Publishes the project's *source* — `content/`, `resources/`, and any other tracked file in the project directory — to `origin main`. Distinct from `dist/` (the generated output), which this doesn't touch at all — see [GitHub integration](#github-integration); `publish.py` is the Mac/CI-era equivalent for the project itself, so day-to-day posting doesn't need raw `git` commands.
 
-Usage: `publish.py [MESSAGE]`
+Usage: `publish.py [--force] [MESSAGE]`
 
 Must be run from the project root (same convention as `build.py`/`new-post.py`).
 
 1. Pull from `origin main` (the same fast-forward-only pull as `pull.py`), so changes pushed elsewhere — e.g. a post ingested by CI — are included and the final push can't be rejected as non-fast-forward after the local commit is made. Prints `Pulled N commit(s).` if anything was pulled. If the pull fails (offline, not on `main`, diverged, or the fast-forward would overwrite uncommitted local files — e.g. a locally created post whose ID was meanwhile taken on origin), print the error and `Pull failed — not publishing.` and exit 1 — nothing is built, staged, committed, or pushed.
-2. Run `build.py` (no flags) as a sanity check, with a 600-second timeout. If it fails or times out, stop — nothing is staged, committed, or pushed.
+2. Run `build.py --fail-on-warnings` as a sanity check, with a 600-second timeout. If it fails or times out, print `Build failed — not publishing.` and stop. If it succeeds but has warnings (including stored warnings from pages built earlier — see [Manifest](#manifest)), print `Build has warnings — not publishing. Fix them, or use --force to publish anyway.` and exit 1. Either way nothing is staged, committed, or pushed, but the local build output in `dist/` is kept so it can still be previewed. With `--force`, `build.py` is run without `--fail-on-warnings`, so warnings don't stop the publish (a failed build still does).
 3. Refuse to continue if the current branch isn't `main` — pushing a commit made on another branch to `origin main` would silently push whatever `main` already was, not the new commit, while still reporting success.
 4. Stage everything in the project directory (`git add -A`), then unstage `dist/` and `manifest.json` if either ended up staged. This is defensive, independent of `.gitignore`: `dist/` is a clone of the Pages repo (a nested git repository), and `git add -A` would otherwise commit it as a bare gitlink if a project ever forgot to ignore it. Both are also unstaged in the normal case, where `.gitignore` already excludes them and this is a no-op.
 5. If nothing is staged, print `Nothing to publish — no changes to commit.` and exit 0.
