@@ -264,6 +264,13 @@ def main():
         "./export is git-ignored.",
     )
     parser.add_argument(
+        "--fail-on-warnings",
+        action="store_true",
+        dest="fail_on_warnings",
+        help="Build as normal, but exit with status 2 if there are any warnings. "
+        "Used by publish.py to stop before publishing.",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="Print a detailed log of every file created, updated, or removed during the build.",
@@ -340,6 +347,9 @@ def main():
         print(_c(_GREEN, "DONE"))
     else:
         print(_c(_GREEN, "DONE"))
+
+    if has_warnings and args.fail_on_warnings:
+        sys.exit(2)
 
 
 if __name__ == "__main__":

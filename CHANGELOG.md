@@ -8,6 +8,8 @@
 ### 12/12/26
 
 - `new-post.py` and `publish.py` pull from origin first
+- `publish.py` stops on build warnings unless `--force` is given
+- Build warnings are re-reported on every build until fixed
 
 ### 07/12/26
 

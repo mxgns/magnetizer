@@ -190,3 +190,69 @@ class TestPullsBeforePublishing:
 
         assert result.returncode == 1
         assert not (project / "dist" / "1.html").exists()
+
+
+_CATEGORY_CONFIG = (
+    "site_name: Test Blog\nsite_url: https://example.github.io\n"
+    "posts_per_page: 2\ncategories:\n  travel: Travel\n"
+)
+_BAD_CATEGORY_MD = "---\ndate: 2026-05-24\ncategory: nope\n---\n\nHello world\n"
+
+
+def local_log(project):
+    return subprocess.run(
+        ["git", "log", "--format=%s"], cwd=project,
+        capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+
+
+class TestWarningsBlockPublishing:
+
+    def test_warning_stops_before_committing(self, tmp_path):
+        project, remote = make_published_project(tmp_path)
+        before = remote_log(remote)
+        (project / "config.yaml").write_text(_CATEGORY_CONFIG)
+        (project / "content" / "2.md").write_text(_BAD_CATEGORY_MD)
+
+        result = run_publish(["Should not land"], cwd=project)
+
+        assert result.returncode == 1
+        assert "warnings" in result.stderr
+        assert "--force" in result.stderr
+        assert remote_log(remote) == before
+        assert "Should not land" not in local_log(project)
+
+    def test_local_build_still_produced(self, tmp_path):
+        project, remote = make_published_project(tmp_path)
+        (project / "config.yaml").write_text(_CATEGORY_CONFIG)
+        (project / "content" / "2.md").write_text(_BAD_CATEGORY_MD)
+
+        run_publish([], cwd=project)
+
+        assert (project / "dist" / "2.html").exists()
+
+    def test_warning_from_earlier_build_still_blocks(self, tmp_path):
+        project, remote = make_published_project(tmp_path)
+        (project / "config.yaml").write_text(_CATEGORY_CONFIG)
+        (project / "content" / "2.md").write_text(_BAD_CATEGORY_MD)
+        build_script = Path(__file__).parent.parent / "build.py"
+        subprocess.run([sys.executable, str(build_script)], cwd=project, check=True, capture_output=True)
+        before = remote_log(remote)
+
+        result = run_publish(["Should not land"], cwd=project)
+
+        assert result.returncode == 1
+        assert remote_log(remote) == before
+
+    def test_force_publishes_despite_warnings(self, tmp_path):
+        project, remote = make_published_project(tmp_path)
+        (project / "config.yaml").write_text(_CATEGORY_CONFIG)
+        (project / "content" / "2.md").write_text(_BAD_CATEGORY_MD)
+
+        result = run_publish(["--force", "Forced"], cwd=project)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert remote_log(remote)[0] == "Forced"
+
+    def test_force_listed_in_help(self, tmp_path):
+        assert "--force" in run_publish(["--help"], cwd=tmp_path).stdout

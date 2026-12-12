@@ -603,3 +603,47 @@ class TestCLIComments:
         (p / "content" / "1-comment-01.md").write_text(COMMENT_MD)
         result = run_build([], cwd=p)
         assert "DONE with warnings" not in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# --fail-on-warnings
+# ---------------------------------------------------------------------------
+
+_CATEGORY_CONFIG = (
+    "site_name: Test Blog\nsite_url: https://example.github.io\n"
+    "posts_per_page: 2\ncategories:\n  travel: Travel\n"
+)
+_BAD_CATEGORY_MD = "---\ndate: 2026-05-24\ncategory: nope\n---\n\nHello world\n"
+_GOOD_CATEGORY_MD = "---\ndate: 2026-05-24\ncategory: travel\n---\n\nHello world\n"
+
+
+class TestFailOnWarnings:
+
+    def test_warnings_exit_zero_by_default(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        assert run_build([], cwd=p).returncode == 0
+
+    def test_warnings_exit_two_with_flag(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        result = run_build(["--fail-on-warnings"], cwd=p)
+        assert result.returncode == 2
+        assert "with warnings" in result.stdout
+
+    def test_output_still_built_with_flag(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        run_build(["--fail-on-warnings"], cwd=p)
+        assert (p / "dist" / "1.html").exists()
+
+    def test_no_warnings_exit_zero_with_flag(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _GOOD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        assert run_build(["--fail-on-warnings"], cwd=p).returncode == 0
+
+    def test_stored_warning_fails_unchanged_rebuild(self, tmp_path):
+        p = make_project(tmp_path, posts={1: _BAD_CATEGORY_MD}, config=_CATEGORY_CONFIG)
+        run_build([], cwd=p)
+        result = run_build(["--fail-on-warnings"], cwd=p)
+        assert result.returncode == 2
+        assert "Unknown category" in result.stdout
+
+    def test_flag_listed_in_help(self, tmp_path):
+        assert "--fail-on-warnings" in run_build(["--help"], cwd=tmp_path).stdout

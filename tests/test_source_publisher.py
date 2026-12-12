@@ -5,7 +5,7 @@ import sys
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-from magnetizer.source_publisher import publish_source, run_build
+from magnetizer.source_publisher import publish_source, run_build, run_publish_build
 
 _ADD_CMD = ["git", "add", "-A"]
 _UNSTAGE_CMD = ["git", "reset", "--", "dist", "manifest.json"]
@@ -309,3 +309,44 @@ class TestRunBuildArgs:
             mock_run.return_value = MagicMock(returncode=0)
             run_build(Path("build.py"), tmp_path, args=["--refresh", "--verbose"])
         assert mock_run.call_args.args[0] == [sys.executable, "build.py", "--refresh", "--verbose"]
+
+
+# ---------------------------------------------------------------------------
+# run_publish_build
+# ---------------------------------------------------------------------------
+
+class TestRunPublishBuild:
+
+    def _run(self, tmp_path, returncode, allow_warnings=False):
+        with patch("magnetizer.source_publisher.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=returncode)
+            status = run_publish_build(Path("build.py"), tmp_path, allow_warnings=allow_warnings)
+        return status, mock_run
+
+    def test_ok_on_zero_exit(self, tmp_path):
+        assert self._run(tmp_path, 0)[0] == "ok"
+
+    def test_warnings_on_exit_two(self, tmp_path):
+        assert self._run(tmp_path, 2)[0] == "warnings"
+
+    def test_failed_on_other_nonzero_exit(self, tmp_path):
+        assert self._run(tmp_path, 1)[0] == "failed"
+
+    def test_passes_fail_on_warnings(self, tmp_path):
+        _, mock_run = self._run(tmp_path, 0)
+        assert mock_run.call_args.args[0] == [sys.executable, "build.py", "--fail-on-warnings"]
+
+    def test_allow_warnings_omits_flag(self, tmp_path):
+        _, mock_run = self._run(tmp_path, 0, allow_warnings=True)
+        assert mock_run.call_args.args[0] == [sys.executable, "build.py"]
+
+    def test_allow_warnings_treats_exit_two_as_failure(self, tmp_path):
+        # Without the flag, build.py never exits 2 for warnings -- so 2 here
+        # (e.g. an argparse error) is a genuine failure.
+        assert self._run(tmp_path, 2, allow_warnings=True)[0] == "failed"
+
+    def test_raises_runtime_error_on_timeout(self, tmp_path):
+        with patch("magnetizer.source_publisher.subprocess.run",
+                   side_effect=subprocess.TimeoutExpired(cmd="build.py", timeout=600)):
+            with pytest.raises(RuntimeError, match="timed out"):
+                run_publish_build(Path("build.py"), tmp_path)

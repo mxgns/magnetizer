@@ -6,18 +6,39 @@ from magnetizer.git_utils import _run_git, _run_git_probe
 _BUILD_TIMEOUT = 600  # generous enough for a --flush full rebuild; catches a true hang
 
 
-def run_build(build_script, cwd, args=()):
-    """Run build_script as a sanity check before publishing. Returns True on
-    success, False on a normal (non-exceptional) build failure. args are
-    passed through to build_script as CLI options. Raises
-    RuntimeError if the build hangs past _BUILD_TIMEOUT."""
+_WARNINGS_EXIT_CODE = 2  # build.py --fail-on-warnings
+
+
+def _run_build_process(build_script, cwd, args):
     try:
         result = subprocess.run(
             [sys.executable, str(build_script), *args], cwd=cwd, timeout=_BUILD_TIMEOUT,
         )
     except subprocess.TimeoutExpired as e:
         raise RuntimeError(f"Build timed out after {_BUILD_TIMEOUT}s") from e
-    return result.returncode == 0
+    return result.returncode
+
+
+def run_build(build_script, cwd, args=()):
+    """Run build_script as a sanity check before publishing. Returns True on
+    success, False on a normal (non-exceptional) build failure. args are
+    passed through to build_script as CLI options. Raises
+    RuntimeError if the build hangs past _BUILD_TIMEOUT."""
+    return _run_build_process(build_script, cwd, args) == 0
+
+
+def run_publish_build(build_script, cwd, allow_warnings=False):
+    """Run build_script before publishing. Returns "ok", "warnings" (the
+    build succeeded but reported warnings -- only possible when
+    allow_warnings is False, via build.py --fail-on-warnings), or "failed".
+    Raises RuntimeError if the build hangs past _BUILD_TIMEOUT."""
+    args = () if allow_warnings else ("--fail-on-warnings",)
+    code = _run_build_process(build_script, cwd, args)
+    if code == 0:
+        return "ok"
+    if code == _WARNINGS_EXIT_CODE and not allow_warnings:
+        return "warnings"
+    return "failed"
 
 
 def _current_branch(project_dir):
